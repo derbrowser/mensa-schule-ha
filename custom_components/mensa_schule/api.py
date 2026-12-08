@@ -54,11 +54,15 @@ def _monday(d: date) -> date:
 
 
 def target_weeks(today: date) -> list[date]:
-    """Montage der Wochen, die geholt werden: Mo-Fr die aktuelle Woche, ab Samstag die nächste."""
+    """Montage der Wochen, die geholt werden.
+
+    Mo-Fr die aktuelle und die folgende Woche (damit der Speiseplan der nächsten Woche schon
+    sichtbar ist, sobald das Portal ihn veröffentlicht), ab Samstag nur die Folgewoche.
+    """
     monday = _monday(today)
     if today.weekday() >= NEXT_WEEK_FROM_WEEKDAY:
         return [monday + timedelta(days=7)]
-    return [monday]
+    return [monday, monday + timedelta(days=7)]
 
 
 class MensaClient:
@@ -118,7 +122,7 @@ class MensaClient:
             return await resp.text()
 
     async def async_get_data(self, today: date) -> MensaData:
-        """Aktuelle Woche holen; ab Samstag stattdessen die Folgewoche.
+        """Aktuelle und folgende Woche holen; ab Samstag nur die Folgewoche.
 
         Welche Woche das Portal beim ersten Aufruf zeigt, ist nicht festgelegt. Deshalb werden die
         gewünschten Wochen immer gezielt über die Datumsauswahl angesteuert (vorwärts und rückwärts).

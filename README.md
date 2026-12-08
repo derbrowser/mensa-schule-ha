@@ -11,7 +11,7 @@ Zeigt Guthaben, Speiseplan und Bestellstatus des Schul-Essensportals **WebMenü*
 3. Einstellungen → Geräte & Dienste → Integration hinzufügen → **Mensa Schule**.
 4. Benutzername und Passwort des WebMenü-Portals eingeben.
 
-Die Daten werden stündlich abgerufen: von Montag bis Freitag die aktuelle Woche, ab Samstag die Folgewoche. Verstrichene Tage werden verworfen. Die Woche wird gezielt über die Datumsauswahl des Portals angesteuert, unabhängig davon, welche Woche das Portal zuerst anzeigt. Um Mitternacht werden "heute" und "morgen" neu berechnet.
+Die Daten werden stündlich abgerufen: von Montag bis Freitag die aktuelle und die folgende Woche (sobald das Portal sie veröffentlicht), ab Samstag die Folgewoche. Verstrichene Tage werden verworfen. Die Woche wird gezielt über die Datumsauswahl des Portals angesteuert, unabhängig davon, welche Woche das Portal zuerst anzeigt. Um Mitternacht werden "heute" und "morgen" neu berechnet.
 
 ## Entitäten
 
