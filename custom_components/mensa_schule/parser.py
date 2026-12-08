@@ -21,8 +21,17 @@ from bs4 import BeautifulSoup
 
 AMOUNT_RE = re.compile(r"(?P<sign>[-−–])?\s*(?P<num>\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})")
 DATE_RE = re.compile(r"(\d{1,2})\.(\d{1,2})\.(\d{4})")
-POSTBACK_RE = re.compile(r"__doPostBack\('([^']*)'")
+POSTBACK_RE = re.compile(r"__doPostBack\(\\?'([^'\\]*)\\?'\s*,\s*\\?'([^'\\]*)")
 LOGIN_TARGET_FALLBACK = "ctl00$MainContent$btnlogin"
+# Schaltfläche, mit der das Portal Bestellungen speichert (Text, Wert, ID oder Titel)
+SAVE_RE = re.compile(
+    r"speicher|bestell|übernehm|uebernehm|absend|abschick|bestätig|bestaetig|save|submit|order|confirm",
+    re.I,
+)
+NOT_SAVE_RE = re.compile(
+    r"login|logout|abmeld|anmeld|week|woche|prev|next|datum|date|druck|print|passw|profil|konto|hilfe|help|lang",
+    re.I,
+)
 
 
 @dataclass
@@ -35,6 +44,12 @@ class MealItem:
     price: float | None = None
     ordered: bool = False
     orderable: bool = False  # Bestellfrist noch offen
+    # Formularfelder der Karte (nur zum Bestellen/Abbestellen, nicht für Sensoren)
+    checkbox: str | None = field(default=None, repr=False, compare=False)
+    checkbox_value: str = field(default="on", repr=False, compare=False)
+    checkbox_disabled: bool = field(default=False, repr=False, compare=False)
+    checkbox_postback: str | None = field(default=None, repr=False, compare=False)
+    quantity_field: str | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass
@@ -48,6 +63,8 @@ class MenuPage:
     fields: dict[str, str] = field(default_factory=dict)  # wie ein Browser abgeschicktes Formular
     date_field: str | None = None  # Name des Datumsfelds (Wochenwahl)
     week_start: date | None = None  # dort eingetragenes Datum
+    # Speichern-Schaltfläche: ("submit", Name, Wert) oder ("postback", __EVENTTARGET, __EVENTARGUMENT)
+    save_control: tuple[str, str, str] | None = None
 
 
 def parse_amount(text: str) -> float | None:
@@ -154,7 +171,9 @@ def _parse_card(card) -> MealItem | None:
     if price is None:
         price = parse_amount(_text(card.select_one(".price")))
 
-    checkbox = card.select_one("input[type=checkbox]")
+    checkbox = card.select_one("input[type=checkbox][name]") or card.select_one(
+        "input[type=checkbox]"
+    )
     if "QuantityOrdered" in data:
         ordered = float(data["QuantityOrdered"] or 0) > 0
     elif checkbox is not None:
@@ -162,7 +181,7 @@ def _parse_card(card) -> MealItem | None:
     else:
         ordered = "ordered" in classes and "notordered" not in classes
 
-    return MealItem(
+    item = MealItem(
         day=day,
         group=group,
         name=name,
@@ -170,6 +189,66 @@ def _parse_card(card) -> MealItem | None:
         ordered=ordered,
         orderable="fristok" in classes,
     )
+    if checkbox is not None and checkbox.get("name"):
+        item.checkbox = checkbox["name"]
+        item.checkbox_value = checkbox.get("value", "on")
+        item.checkbox_disabled = checkbox.has_attr("disabled")
+        js = " ".join(checkbox.get(a, "") for a in ("onclick", "onchange"))
+        if m := POSTBACK_RE.search(js):
+            item.checkbox_postback = m.group(1)
+    qty = card.select_one(
+        "input[type=number][name], input[type=text][name*=uant i], input[type=text][name*=enge i], "
+        "select[name*=uant i], select[name*=enge i]"
+    )
+    if qty is not None:
+        item.quantity_field = qty["name"]
+    return item
+
+
+def _control_text(el) -> str:
+    return " ".join(
+        str(x)
+        for x in (
+            el.get("value", ""),
+            el.get("title", ""),
+            el.get("id", ""),
+            el.get("name", ""),
+            el.get("aria-label", ""),
+            _text(el),
+        )
+        if x
+    )
+
+
+def find_save_control(form) -> tuple[str, str, str] | None:
+    """Schaltfläche zum Speichern der Bestellung suchen (beste Übereinstimmung zuerst).
+
+    Rückgabe: ("submit", Name, Wert) für echte Formular-Schaltflächen oder
+    ("postback", __EVENTTARGET, __EVENTARGUMENT) für ASP.NET-Links.
+    """
+    if form is None:
+        return None
+    found: list[tuple[int, tuple[str, str, str]]] = []
+    for el in form.select(
+        "input[type=submit][name], input[type=image][name], input[type=button], button, a[href], [onclick]"
+    ):
+        if el.has_attr("disabled") or el.find_parent("li", class_="item") is not None:
+            continue
+        text = _control_text(el)
+        if not SAVE_RE.search(text) or NOT_SAVE_RE.search(text):
+            continue
+        score = 2 if re.search(r"speicher|save|bestätig|bestaetig|confirm", text, re.I) else 1
+        js = " ".join(el.get(a, "") for a in ("href", "onclick"))
+        if m := POSTBACK_RE.search(js):
+            found.append((score, ("postback", m.group(1), m.group(2))))
+        elif el.name in ("input", "button") and el.get("name") and (
+            (el.get("type") or "submit").lower() in ("submit", "image")
+        ):
+            found.append((score, ("submit", el["name"], el.get("value", ""))))
+    if not found:
+        return None
+    found.sort(key=lambda f: -f[0])
+    return found[0][1]
 
 
 def parse_menu_page(html: str) -> MenuPage:
@@ -201,11 +280,39 @@ def parse_menu_page(html: str) -> MenuPage:
     form = soup.select_one("form")
     if form is not None:
         page.fields = _form_fields(form)
+        page.save_control = find_save_control(form)
     dt = soup.select_one("input.datepicker[name]")
     if dt is not None:
         page.date_field = dt["name"]
         page.week_start = parse_date(dt.get("value", ""))
     return page
+
+
+AJAX_RE = re.compile(
+    r"[\w./-]+\.(?:asmx|ashx|svc)(?:/\w+)?|PageMethods\.\w+|\$\.(?:ajax|post)|fetch\(|XMLHttpRequest",
+    re.I,
+)
+
+
+def order_hints(html: str) -> dict:
+    """Für Diagnose: woran das Portal Bestellungen speichert (ohne persönliche Daten)."""
+    soup = BeautifulSoup(html, "html.parser")
+    card = soup.select_one("li.card.item")
+    cb = card.select_one("input[type=checkbox]") if card is not None else None
+    scripts = " ".join(s.get_text(" ") for s in soup.find_all("script") if not s.get("src"))
+    return {
+        "checkbox": {
+            k: (cb.get(k, "")[:200] if cb is not None else None)
+            for k in ("name", "value", "onclick", "onchange", "class", "disabled")
+        },
+        "card_inputs": [
+            f"{i.name}[{i.get('type', '')}] {i.get('name', '')}"
+            for i in (card.select("input, select, button, a") if card is not None else [])
+        ][:20],
+        "save_control": list(find_save_control(soup.select_one("form")) or []),
+        "script_src": [s["src"] for s in soup.find_all("script", src=True)][:30],
+        "ajax": sorted(set(AJAX_RE.findall(scripts)))[:30],
+    }
 
 
 def page_summary(html: str) -> list[str]:

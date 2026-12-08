@@ -1,0 +1,30 @@
+order_meal:
+  fields:
+    date:
+      required: true
+      example: "2026-12-14"
+      selector:
+        date:
+    menu:
+      required: false
+      example: "Menü 1"
+      selector:
+        text:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: mensa_schule
+
+cancel_meal:
+  fields:
+    date:
+      required: true
+      example: "2026-12-14"
+      selector:
+        date:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: mensa_schule

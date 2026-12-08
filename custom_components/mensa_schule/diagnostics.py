@@ -25,4 +25,6 @@ async def async_get_config_entry_diagnostics(
         ],
         # Sichtbarer Seitentext (ohne Benutzername/Konto-ID), um den Parser anzupassen
         "page_lines": coordinator.client.last_lines,
+        # Letzte Bestellung/Abbestellung: Schritte, Ergebnis und Hinweise zur Bestellmechanik des Portals
+        "last_order": coordinator.client.last_order,
     }

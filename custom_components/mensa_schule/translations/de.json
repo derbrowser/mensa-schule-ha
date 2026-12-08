@@ -4,12 +4,17 @@
       "user": {
         "title": "Mensa Schule",
         "description": "Zugangsdaten des WebMenü-Portals (Pöschl Catering).",
-        "data": { "username": "Benutzername", "password": "Passwort" }
+        "data": {
+          "username": "Benutzername",
+          "password": "Passwort"
+        }
       },
       "reauth_confirm": {
         "title": "Erneut anmelden",
         "description": "Das Passwort für {username} funktioniert nicht mehr. Bitte neu eingeben.",
-        "data": { "password": "Passwort" }
+        "data": {
+          "password": "Passwort"
+        }
       }
     },
     "error": {
@@ -24,16 +29,66 @@
   },
   "entity": {
     "sensor": {
-      "balance": { "name": "Guthaben" },
-      "meal_today": { "name": "Essen heute" },
-      "meal_tomorrow": { "name": "Essen morgen" },
-      "next_order": { "name": "Nächste Bestellung" },
-      "next_open_day": { "name": "Nächster unbestellter Tag" },
-      "menu": { "name": "Speiseplan" }
+      "balance": {
+        "name": "Guthaben"
+      },
+      "meal_today": {
+        "name": "Essen heute"
+      },
+      "meal_tomorrow": {
+        "name": "Essen morgen"
+      },
+      "next_order": {
+        "name": "Nächste Bestellung"
+      },
+      "next_open_day": {
+        "name": "Nächster unbestellter Tag"
+      },
+      "menu": {
+        "name": "Speiseplan"
+      }
     },
     "binary_sensor": {
-      "ordered_today": { "name": "Heute bestellt" },
-      "ordered_tomorrow": { "name": "Morgen bestellt" }
+      "ordered_today": {
+        "name": "Heute bestellt"
+      },
+      "ordered_tomorrow": {
+        "name": "Morgen bestellt"
+      }
+    }
+  },
+  "services": {
+    "order_meal": {
+      "name": "Essen bestellen",
+      "description": "Bestellt für einen Tag genau ein Menü. Ist an dem Tag schon ein anderes Menü bestellt, wird es dabei abbestellt. Experimentell.",
+      "fields": {
+        "date": {
+          "name": "Datum",
+          "description": "Tag, für den bestellt wird."
+        },
+        "menu": {
+          "name": "Menü",
+          "description": "Menügruppe wie im Portal, z. B. \"Menü 1\" oder nur \"1\". Leer lassen, wenn es an dem Tag nur ein Angebot gibt."
+        },
+        "config_entry_id": {
+          "name": "Konto",
+          "description": "Nur nötig, wenn mehrere Mensa-Konten eingerichtet sind."
+        }
+      }
+    },
+    "cancel_meal": {
+      "name": "Essen abbestellen",
+      "description": "Bestellt alles für einen Tag ab, solange die Bestellfrist offen ist. Experimentell.",
+      "fields": {
+        "date": {
+          "name": "Datum",
+          "description": "Tag, für den abbestellt wird."
+        },
+        "config_entry_id": {
+          "name": "Konto",
+          "description": "Nur nötig, wenn mehrere Mensa-Konten eingerichtet sind."
+        }
+      }
     }
   }
 }

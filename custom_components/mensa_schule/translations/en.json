@@ -4,12 +4,17 @@
       "user": {
         "title": "Mensa Schule",
         "description": "Credentials of the WebMenü portal (Pöschl Catering).",
-        "data": { "username": "Username", "password": "Password" }
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
       },
       "reauth_confirm": {
         "title": "Sign in again",
         "description": "The password for {username} no longer works. Please enter it again.",
-        "data": { "password": "Password" }
+        "data": {
+          "password": "Password"
+        }
       }
     },
     "error": {
@@ -24,16 +29,66 @@
   },
   "entity": {
     "sensor": {
-      "balance": { "name": "Balance" },
-      "meal_today": { "name": "Meal today" },
-      "meal_tomorrow": { "name": "Meal tomorrow" },
-      "next_order": { "name": "Next order" },
-      "next_open_day": { "name": "Next unordered day" },
-      "menu": { "name": "Menu" }
+      "balance": {
+        "name": "Balance"
+      },
+      "meal_today": {
+        "name": "Meal today"
+      },
+      "meal_tomorrow": {
+        "name": "Meal tomorrow"
+      },
+      "next_order": {
+        "name": "Next order"
+      },
+      "next_open_day": {
+        "name": "Next unordered day"
+      },
+      "menu": {
+        "name": "Menu"
+      }
     },
     "binary_sensor": {
-      "ordered_today": { "name": "Ordered today" },
-      "ordered_tomorrow": { "name": "Ordered tomorrow" }
+      "ordered_today": {
+        "name": "Ordered today"
+      },
+      "ordered_tomorrow": {
+        "name": "Ordered tomorrow"
+      }
+    }
+  },
+  "services": {
+    "order_meal": {
+      "name": "Order meal",
+      "description": "Orders exactly one menu for a day. Another menu already ordered for that day is cancelled. Experimental.",
+      "fields": {
+        "date": {
+          "name": "Date",
+          "description": "Day to order for."
+        },
+        "menu": {
+          "name": "Menu",
+          "description": "Menu group as shown in the portal, e.g. \"Menü 1\" or just \"1\". Leave empty if the day has only one offer."
+        },
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Only needed if several accounts are set up."
+        }
+      }
+    },
+    "cancel_meal": {
+      "name": "Cancel meal",
+      "description": "Cancels everything ordered for a day while the order deadline is open. Experimental.",
+      "fields": {
+        "date": {
+          "name": "Date",
+          "description": "Day to cancel."
+        },
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Only needed if several accounts are set up."
+        }
+      }
     }
   }
 }
