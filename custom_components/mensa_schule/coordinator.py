@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -28,9 +28,14 @@ class MensaCoordinator(DataUpdateCoordinator[MensaData]):
         # "Heute"/"Morgen" ändern sich um 00:00, auch ohne neuen Abruf
         entry.async_on_unload(
             async_track_time_change(
-                hass, lambda _now: self.async_update_listeners(), hour=0, minute=0, second=5
+                hass, self._async_midnight_refresh, hour=0, minute=0, second=5
             )
         )
+
+    @callback
+    def _async_midnight_refresh(self, _now) -> None:
+        """Sensoren nach Mitternacht neu schreiben (läuft in der Ereignisschleife)."""
+        self.async_update_listeners()
 
     async def _async_update_data(self) -> MensaData:
         try:

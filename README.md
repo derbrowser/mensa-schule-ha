@@ -4,7 +4,7 @@ Zeigt Guthaben, Speiseplan und Bestellstatus des Schul-Essensportals **WebMenü*
 
 > Inoffizielles, privates Projekt ohne Verbindung zu Pöschl Catering oder dem WebMenü-Anbieter. Die Integration meldet sich mit deinen eigenen Zugangsdaten an. Sie liest regelmäßig; bestellt oder abbestellt wird **nur, wenn du eine der beiden Aktionen ausdrücklich aufrufst**. Bestellungen werden mit dem Guthaben verrechnet. Bitte beachte die Nutzungsbedingungen des Portals. Nutzung auf eigene Verantwortung. Ändert sich das Seitenlayout, muss der Parser angepasst werden.
 
-> **Hinweis zu 0.2.0: Bestellen und Abbestellen sind ungetestet.** Wie das Portal eine Bestellung speichert, ist nicht dokumentiert; die Funktion wurde aus dem Aufbau der Speiseplanseite abgeleitet und noch nie gegen das echte Portal ausgeführt. Nach jeder Änderung lädt die Integration die Woche neu und meldet einen Fehler, wenn das Portal die Änderung nicht übernommen hat. Bitte die ersten Bestellungen im Portal selbst nachprüfen.
+> **Hinweis zum Bestellen:** Bestellen und Abbestellen wurden am 13.12.2026 einmal gegen das echte Portal geprüft (ein Menü bestellt, Guthaben abgebucht, wieder abbestellt, Guthaben zurück). Nicht geprüft sind der Wechsel auf ein anderes Menü am selben Tag und das Verhalten nach Ablauf der Bestellfrist. Nach jeder Änderung lädt die Integration die Woche neu und meldet einen Fehler, wenn das Portal die Änderung nicht übernommen hat.
 
 ## Installation
 
@@ -109,7 +109,7 @@ actions:
 ## Bekannte Grenzen
 
 - Die Uhrzeit der Bestellfrist wird nicht gelesen, nur ob sie noch offen ist.
-- Bestellen und Abbestellen sind ungetestet (siehe Hinweis oben). Bestellt wird höchstens ein Menü pro Tag in Menge 1.
+- Bestellen und Abbestellen sind nur in Grundzügen geprüft (siehe Hinweis oben). Bestellt wird höchstens ein Menü pro Tag in Menge 1.
 - Das Passwort liegt, wie bei allen Integrationen mit Login, im Klartext in `.storage/core.config_entries`.
 
 ## Lizenz
