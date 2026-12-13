@@ -46,6 +46,15 @@
       },
       "menu": {
         "name": "Speiseplan"
+      },
+      "last_transaction": {
+        "name": "Letzte Kontobewegung"
+      },
+      "last_topup": {
+        "name": "Letzte Aufladung"
+      },
+      "month_spending": {
+        "name": "Ausgaben diesen Monat"
       }
     },
     "binary_sensor": {

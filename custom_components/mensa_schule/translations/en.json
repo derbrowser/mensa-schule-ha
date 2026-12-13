@@ -46,6 +46,15 @@
       },
       "menu": {
         "name": "Menu"
+      },
+      "last_transaction": {
+        "name": "Last transaction"
+      },
+      "last_topup": {
+        "name": "Last top-up"
+      },
+      "month_spending": {
+        "name": "Spending this month"
       }
     },
     "binary_sensor": {

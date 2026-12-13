@@ -1,4 +1,5 @@
-"""Sensoren: Guthaben, Essen heute/morgen, nächste Bestellung, nächster offener Tag, Speiseplan."""
+"""Sensoren: Guthaben, Essen heute/morgen, nächste Bestellung, nächster offener Tag, Speiseplan,
+Kontobewegungen (letzte Buchung, letzte Aufladung, Ausgaben im Monat)."""
 
 from __future__ import annotations
 
@@ -10,13 +11,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import MensaConfigEntry
-from .const import CURRENCY, HORIZON_DAYS
+from .const import CURRENCY, HORIZON_DAYS, TRANSACTION_MAX
 from .entity import (
     MensaEntity,
     day_dict,
     meal_dict,
     offers,
     ordered,
+    transaction_dict,
     upcoming_days,
 )
 
@@ -38,6 +40,9 @@ async def async_setup_entry(
             MensaNextOrder(c),
             MensaNextOpenDay(c),
             MensaMenu(c),
+            MensaLastTransaction(c),
+            MensaLastTopup(c),
+            MensaMonthSpending(c),
         ]
     )
 
@@ -163,4 +168,111 @@ class MensaMenu(MensaEntity, SensorEntity):
         return {
             "horizon_days": HORIZON_DAYS,
             "days": [day_dict(self.data, d, self.language) for d in days],
+        }
+
+
+class _MensaTransactionEntity(MensaEntity, SensorEntity):
+    """Basis: nur verfügbar, wenn die Kontenbewegung schon einmal gelesen wurde."""
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.data is not None and self.data.transactions is not None
+
+    @property
+    def transactions(self):
+        return self.data.transactions or []
+
+
+class MensaLastTransaction(_MensaTransactionEntity):
+    """Betrag der jüngsten Buchung; Attribut `transactions` mit den Buchungen der letzten 90 Tage."""
+
+    _attr_translation_key = "last_transaction"
+    _unrecorded_attributes = frozenset({"transactions"})  # Liste nicht in die Datenbank schreiben
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_native_unit_of_measurement = CURRENCY
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "last_transaction")
+
+    @property
+    def native_value(self) -> float | None:
+        tx = self.transactions
+        return tx[0].amount if tx else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        tx = self.transactions
+        latest = transaction_dict(tx[0]) if tx else {}
+        return {
+            **latest,
+            "count": len(tx),
+            "transactions": [transaction_dict(t) for t in tx[:TRANSACTION_MAX]],
+        }
+
+
+class MensaLastTopup(_MensaTransactionEntity):
+    """Datum (Wertstellung) der letzten Aufladung, Betrag im Attribut."""
+
+    _attr_translation_key = "last_topup"
+    _attr_device_class = SensorDeviceClass.DATE
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "last_topup")
+
+    def _last(self):
+        return next((t for t in self.transactions if t.kind == "topup"), None)
+
+    @property
+    def native_value(self) -> date | None:
+        t = self._last()
+        if t is None:
+            return None
+        return t.value_date or (t.time.date() if t.time else None)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        t = self._last()
+        return {"amount": t.amount, "description": t.description} if t else {}
+
+
+class MensaMonthSpending(_MensaTransactionEntity):
+    """Ausgaben im laufenden Monat (Bestellungen abzüglich Stornos plus Pausenverkauf), positiv in Euro."""
+
+    _attr_translation_key = "month_spending"
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_native_unit_of_measurement = CURRENCY
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "month_spending")
+
+    def _month(self):
+        t0 = self.today.replace(day=1)
+        return [
+            t
+            for t in self.transactions
+            if t.time is not None and t.time.date() >= t0 and t.amount is not None and t.kind != "topup"
+        ]
+
+    @property
+    def native_value(self) -> float | None:
+        return round(-sum(t.amount for t in self._month()), 2) + 0.0
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        tx = self._month()
+        meals = [t for t in tx if t.kind in ("order", "cancel")]
+        kiosk = [t for t in tx if t.kind == "kiosk"]
+        topups = [
+            t for t in self.transactions
+            if t.kind == "topup" and t.time is not None and t.time.date() >= self.today.replace(day=1)
+        ]
+        return {
+            "month": self.today.strftime("%Y-%m"),
+            "meals": round(-sum(t.amount for t in meals), 2),
+            "meals_count": sum(1 for t in meals if t.kind == "order") - sum(1 for t in meals if t.kind == "cancel"),
+            "kiosk": round(-sum(t.amount for t in kiosk), 2),
+            "kiosk_count": len(kiosk),
+            "topups": round(sum(t.amount for t in topups), 2),
         }

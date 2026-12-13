@@ -53,6 +53,33 @@ class MealItem:
 
 
 @dataclass
+class Transaction:
+    """Eine Buchung der Kontenbewegung (ohne Benutzernamen)."""
+
+    time: datetime | None
+    value_date: date | None
+    description: str
+    amount: float | None
+    kind: str  # order | cancel | kiosk | topup | other
+    meal_date: date | None = None
+    group: str | None = None
+    name: str | None = None
+
+
+@dataclass
+class BalancePage:
+    """Seite Kontenbewegung: Buchungen und das Filterformular (Von/Bis)."""
+
+    transactions: list[Transaction] = field(default_factory=list)
+    balance: float | None = None
+    fields: dict[str, str] = field(default_factory=dict)
+    from_field: str | None = None
+    to_field: str | None = None
+    filter_target: str | None = None  # __EVENTTARGET der Schaltfläche "Filtern"
+    has_table: bool = False
+
+
+@dataclass
 class MenuPage:
     """Eine Seite des Speiseplans (eine Woche)."""
 
@@ -325,3 +352,89 @@ def page_summary(html: str) -> list[str]:
             el.decompose()
     lines = [re.sub(r"\s+", " ", ln).strip() for ln in soup.get_text("\n").splitlines()]
     return [ln for ln in lines if ln][:200]
+
+
+# ---------------------------------------------------------------- Kontenbewegung
+
+MEAL_DESC_RE = re.compile(r"^\[(\d{1,2}\.\d{1,2}\.\d{4})\]\s*([^:]*?)\s*:\s*(.*)$")
+TIME_RE = re.compile(r"(\d{1,2}):(\d{2})(?::(\d{2}))?")
+
+
+def classify(description: str, amount: float | None) -> tuple[str, date | None, str | None, str | None]:
+    """Art der Buchung aus Text und Vorzeichen: Bestellung, Storno, Pausenverkauf, Aufladung."""
+    m = MEAL_DESC_RE.match(description)
+    if m:
+        meal_date, group, name = parse_date(m.group(1)), m.group(2).strip(), m.group(3).strip()
+        if not group:  # "[11.12.2026] : Pausenverkauf 2" = Kauf am Kiosk/Handelsware
+            return "kiosk", meal_date, None, name
+        if amount is not None and amount > 0:
+            return "cancel", meal_date, group, name
+        return "order", meal_date, group, name
+    if amount is not None and amount > 0:
+        return "topup", None, None, None
+    return "other", None, None, None
+
+
+def _row_time(cell) -> datetime | None:
+    if cell is None:
+        return None
+    d = parse_date(_text(cell.select_one(".date") or cell))
+    if d is None:
+        return None
+    t = TIME_RE.search(_text(cell.select_one(".time") or cell))
+    if not t:
+        return datetime(d.year, d.month, d.day)
+    return datetime(d.year, d.month, d.day, int(t.group(1)), int(t.group(2)), int(t.group(3) or 0))
+
+
+def parse_balance_page(html: str) -> BalancePage:
+    """Seite balance.aspx -> Buchungen (neueste zuerst), Guthaben und Filterformular."""
+    soup = BeautifulSoup(html, "html.parser")
+    page = BalancePage()
+    table = soup.select_one("table#Transactions") or soup.select_one("table.Transactions")
+    if table is not None:
+        page.has_table = True
+        for tr in table.select("tr"):
+            classes = tr.get("class") or []
+            if not any(c.startswith("itm") for c in classes):
+                continue  # Kopf- und Summenzeile
+            desc_cell = tr.select_one("td.menudesc")
+            price = tr.select_one("td.price .sumPrice") or tr.select_one("td.price")
+            description = _text(desc_cell)
+            amount = parse_amount(_text(price))
+            kind, meal_date, group, name = classify(description, amount)
+            vd = tr.select_one("td.valuedate")
+            page.transactions.append(
+                Transaction(
+                    time=_row_time(tr.select_one("td.transactiondate")),
+                    value_date=parse_date(_text(vd)) if vd is not None else None,
+                    description=description,
+                    amount=amount,
+                    kind=kind,
+                    meal_date=meal_date,
+                    group=group,
+                    name=name,
+                )
+            )
+    page.transactions.sort(key=lambda t: t.time or datetime.min, reverse=True)
+
+    acc = soup.select_one("table#Accounts tfoot td:nth-of-type(2)") or soup.select_one(".resBalance")
+    page.balance = parse_amount(_text(acc)) if acc is not None else None
+
+    form = soup.select_one("form")
+    if form is not None:
+        page.fields = _form_fields(form)
+        for a in form.select("a[href]"):
+            m = POSTBACK_RE.search(a["href"])
+            if m and re.search(r"filter|such|anzeig|aktualis", _text(a), re.I):
+                page.filter_target = m.group(1)
+                break
+    f = soup.select_one("input[name$='txt_FromDate']")
+    t = soup.select_one("input[name$='txt_ToDate']")
+    if f is None or t is None:
+        dps = soup.select("input.datepicker[name]")
+        if len(dps) >= 2:
+            f, t = dps[0], dps[1]
+    page.from_field = f["name"] if f is not None else None
+    page.to_field = t["name"] if t is not None else None
+    return page

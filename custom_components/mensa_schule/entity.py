@@ -12,7 +12,7 @@ from homeassistant.util import dt as dt_util
 from .api import MensaData
 from .const import DOMAIN, HORIZON_DAYS, MENU_URL
 from .coordinator import MensaCoordinator
-from .parser import MealItem
+from .parser import MealItem, Transaction
 
 WEEKDAYS_DE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 WEEKDAYS_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -28,6 +28,19 @@ def ordered(data: MensaData, day: date) -> list[MealItem]:
 
 def meal_dict(i: MealItem) -> dict[str, Any]:
     return {"group": i.group, "name": i.name, "price": i.price}
+
+
+def transaction_dict(t: Transaction) -> dict[str, Any]:
+    return {
+        "time": t.time.isoformat() if t.time else None,
+        "value_date": t.value_date.isoformat() if t.value_date else None,
+        "kind": t.kind,
+        "description": t.description,
+        "amount": t.amount,
+        "meal_date": t.meal_date.isoformat() if t.meal_date else None,
+        "group": t.group,
+        "name": t.name,
+    }
 
 
 def day_dict(data: MensaData, day: date, language: str) -> dict[str, Any]:

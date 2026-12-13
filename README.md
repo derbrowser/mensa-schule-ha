@@ -1,6 +1,6 @@
 # Mensa Schule für Home Assistant
 
-Zeigt Guthaben, Speiseplan und Bestellstatus des Schul-Essensportals **WebMenü** (Pöschl Catering, `poeschl-catering.webmenue.info`) in Home Assistant an. Es wird ein Gerät pro Konto angelegt. Ab Version 0.2.0 kann sie außerdem ein Essen pro Tag **bestellen und abbestellen** (experimentell, siehe unten).
+Zeigt Guthaben, Speiseplan, Bestellstatus und Kontobewegungen des Schul-Essensportals **WebMenü** (Pöschl Catering, `poeschl-catering.webmenue.info`) in Home Assistant an. Es wird ein Gerät pro Konto angelegt. Ab Version 0.2.0 kann sie außerdem ein Essen pro Tag **bestellen und abbestellen** (experimentell, siehe unten).
 
 > Inoffizielles, privates Projekt ohne Verbindung zu Pöschl Catering oder dem WebMenü-Anbieter. Die Integration meldet sich mit deinen eigenen Zugangsdaten an. Sie liest regelmäßig; bestellt oder abbestellt wird **nur, wenn du eine der beiden Aktionen ausdrücklich aufrufst**. Bestellungen werden mit dem Guthaben verrechnet. Bitte beachte die Nutzungsbedingungen des Portals. Nutzung auf eigene Verantwortung. Ändert sich das Seitenlayout, muss der Parser angepasst werden.
 
@@ -27,6 +27,11 @@ Die Entitäts-IDs richten sich nach der Sprache deiner Installation, auf Deutsch
 | Nächste Bestellung | Datum der nächsten bestellten Mahlzeit |
 | Nächster unbestellter Tag | nächster Tag mit Angebot, an dem noch bestellt werden kann und noch nichts bestellt ist (Attribut `open_days`) |
 | Speiseplan | Zustand = Zahl der Tage mit Angebot im geladenen Zeitraum (höchstens die nächsten 7 Tage); Attribut `days` mit allen Gerichten, Preisen und Bestellstatus |
+| Letzte Kontobewegung | Betrag der jüngsten Buchung in EUR (negativ = Abbuchung); Attribute `time`, `kind` (`order` Bestellung, `cancel` Storno, `kiosk` Pausenverkauf, `topup` Aufladung, `other`), `description`, `meal_date`, `group`, `name`, `count` und `transactions` (bis zu 40 Buchungen der letzten 90 Tage, neueste zuerst; wird nicht in der Datenbank gespeichert) |
+| Letzte Aufladung | Datum (Wertstellung) der letzten Überweisung in den letzten 90 Tagen; Attribut `amount` |
+| Ausgaben diesen Monat | Abbuchungen im laufenden Monat abzüglich Stornos, in EUR; Attribute `meals`, `meals_count`, `kiosk` (Pausenverkauf), `kiosk_count`, `topups` |
+
+Die Kontobewegungen stammen von der Portalseite „Kontenbewegung“ (ab Version 0.3.0). Benutzernamen aus der Tabelle werden nicht übernommen. Ist die Seite einmal nicht lesbar, bleiben Guthaben und Speiseplan davon unberührt und die drei Sensoren zeigen den letzten gelesenen Stand.
 
 ## Aktionen: Essen bestellen und abbestellen (experimentell)
 

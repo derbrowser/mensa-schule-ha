@@ -10,13 +10,23 @@ from datetime import date, timedelta
 
 import aiohttp
 
-from .const import BASE_URL, LOGIN_URL, MAX_EXTRA_PAGES, MENU_URL, NEXT_WEEK_FROM_WEEKDAY
+from .const import (
+    BALANCE_URL,
+    BASE_URL,
+    LOGIN_URL,
+    MAX_EXTRA_PAGES,
+    MENU_URL,
+    NEXT_WEEK_FROM_WEEKDAY,
+    TRANSACTION_DAYS,
+)
 from .parser import (
     MealItem,
     MenuPage,
+    Transaction,
     is_login_page,
     order_hints,
     page_summary,
+    parse_balance_page,
     parse_login_form,
     parse_menu_page,
 )
@@ -48,6 +58,8 @@ class MensaData:
     balance: float | None = None
     account: str | None = None
     items: list[MealItem] = field(default_factory=list)
+    # Kontobewegungen der letzten TRANSACTION_DAYS Tage, neueste zuerst; None = (noch) nicht lesbar
+    transactions: list[Transaction] | None = None
 
     def days(self) -> dict[date, list[MealItem]]:
         out: dict[date, list[MealItem]] = {}
@@ -79,6 +91,8 @@ class MensaClient:
         self._password = password
         self.last_lines: list[str] = []
         self.last_order: dict = {}  # Ablauf der letzten Bestellung/Abbestellung (für die Diagnose)
+        self.last_transactions: dict = {}  # Abruf der Kontenbewegung (für die Diagnose)
+        self._transactions: list[Transaction] | None = None  # letzter gelungener Stand
         # Abruf und Bestellung teilen sich Sitzung und Formularzustand: nie gleichzeitig
         self._lock = asyncio.Lock()
 
@@ -194,6 +208,7 @@ class MensaClient:
                 if it.day >= today and _monday(it.day) in wanted:  # vergangene Tage und fremde Wochen verwerfen
                     items[(it.day, it.group, it.name)] = it
         data = MensaData(balance=first.balance, account=first.account, items=list(items.values()))
+        data.transactions = await self._get_transactions(today)
         _LOGGER.debug(
             "Gelesen: Guthaben=%s, %d Gerichte an %d Tagen (%d Seiten)",
             data.balance,
@@ -202,6 +217,60 @@ class MensaClient:
             len(pages),
         )
         return data
+
+    # ------------------------------------------------------------------ Kontenbewegung
+
+    async def _get_transactions(self, today: date) -> list[Transaction] | None:
+        """Buchungen der letzten TRANSACTION_DAYS Tage von balance.aspx.
+
+        Die Seite zeigt zunächst den laufenden Monat; über Von/Bis und "Filtern" (Postback) wird der
+        Zeitraum erweitert. Fehler hier lassen Speiseplan und Guthaben unberührt: dann bleibt der
+        letzte gelungene Stand stehen.
+        """
+        info: dict = {"at": today.isoformat()}
+        try:
+            async with self._session.get(BALANCE_URL, timeout=TIMEOUT) as resp:
+                html = await resp.text()
+            if is_login_page(html):
+                info["error"] = "Anmeldeseite statt Kontenbewegung"
+                return self._transactions
+            page = parse_balance_page(html)
+            info.update(
+                first_rows=len(page.transactions),
+                has_table=page.has_table,
+                from_field=page.from_field,
+                to_field=page.to_field,
+                filter_target=page.filter_target,
+            )
+            if page.from_field and page.to_field and page.filter_target:
+                payload = dict(page.fields)
+                payload["__EVENTTARGET"] = page.filter_target
+                payload["__EVENTARGUMENT"] = ""
+                payload[page.from_field] = (today - timedelta(days=TRANSACTION_DAYS)).strftime("%d.%m.%Y")
+                payload[page.to_field] = today.strftime("%d.%m.%Y")
+                async with self._session.post(
+                    BALANCE_URL,
+                    data=payload,
+                    headers={"Referer": BALANCE_URL, "Origin": BASE_URL},
+                    timeout=TIMEOUT,
+                ) as resp:
+                    html2 = await resp.text()
+                if not is_login_page(html2):
+                    filtered = parse_balance_page(html2)
+                    if filtered.has_table:
+                        page = filtered
+                        info["filtered_rows"] = len(page.transactions)
+            if not page.has_table:
+                info["error"] = "Tabelle der Buchungen nicht gefunden"
+                return self._transactions
+            self._transactions = page.transactions
+            return self._transactions
+        except (aiohttp.ClientError, TimeoutError) as err:
+            info["error"] = str(err)
+            _LOGGER.warning("Kontenbewegung nicht abrufbar: %s", err)
+            return self._transactions
+        finally:
+            self.last_transactions = info
 
     # ------------------------------------------------------------------ Bestellen
 

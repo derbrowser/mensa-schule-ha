@@ -27,4 +27,12 @@ async def async_get_config_entry_diagnostics(
         "page_lines": coordinator.client.last_lines,
         # Letzte Bestellung/Abbestellung: Schritte, Ergebnis und Hinweise zur Bestellmechanik des Portals
         "last_order": coordinator.client.last_order,
+        # Abruf der Kontenbewegung: Formularfelder, Zeilen, Fehler
+        "last_transactions": coordinator.client.last_transactions,
+        "transactions": [
+            {**asdict(t), "time": t.time.isoformat() if t.time else None,
+             "value_date": t.value_date.isoformat() if t.value_date else None,
+             "meal_date": t.meal_date.isoformat() if t.meal_date else None}
+            for t in ((data.transactions or []) if data else [])
+        ],
     }
